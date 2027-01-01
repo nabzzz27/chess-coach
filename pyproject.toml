@@ -1,0 +1,30 @@
+[project]
+name = "chess-coach"
+version = "0.1.0"
+description = "Local MCP server that tracks a chess game and gets moves from Stockfish"
+requires-python = ">=3.14"
+dependencies = [
+    "chess>=2.1.0",
+    "mcp>=2.4.1",
+]
+
+[project.scripts]
+chess-coach = "chess_coach.server:main"
+chess-board = "chess_coach.window:main"
+
+[build-system]
+requires = ["uv_build>=0.12.3,<0.13.0"]
+build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "pytest-xdist>=3.9.0",
+    "ruff>=0.17.8",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100

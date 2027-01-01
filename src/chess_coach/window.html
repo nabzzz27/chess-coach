@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chess</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 2 2'><path fill='%23f1ebcf' d='M0 0h2v2H0z'/><path fill='%234f7d5b' d='M1 0h1v1H1zM0 1h1v1H0z'/></svg>">
+<style>
+/* Whole pixels for each square: a fraction makes the edges blurred. */
+:root{--size:round(down,min(100vh - 96px,100vw - 500px,900px),8px);--edge:round(var(--size)/36,1px);
+  --cream:#f1ebcf;--green:#4f7d5b;--ink:#1f2c26;--red:#9c1f1a;--best:#ff9a1f;--second:#58aee6;--third:#b5dcf5}
+*{box-sizing:border-box;margin:0}
+[hidden]{display:none!important}
+body{min-height:100vh;background:#c9d3cd;color:var(--ink);font:500 17px/1.35 "Avenir Next",Avenir,"Segoe UI",sans-serif;
+  display:flex;justify-content:center;align-items:center;gap:36px;padding:24px}
+.pieces{position:absolute;width:0;height:0}
+#board{position:relative;flex:none;width:calc(var(--size) + 2*var(--edge));height:calc(var(--size) + 2*var(--edge));
+  border:var(--edge) solid var(--cream);display:grid;grid-template:repeat(8,1fr)/repeat(8,1fr)}
+.square{position:relative;background:var(--cream)}
+.square.dark{background:var(--green)}
+.square.last{background:#f2d974}
+.square.dark.last{background:#b9ab46}
+.square.check{background:radial-gradient(circle,#e5352b 30%,#e5352b99 55%,transparent 75%),var(--cream)}
+.square.dark.check{background:radial-gradient(circle,#e5352b 30%,#e5352b99 55%,transparent 75%),var(--green)}
+.square svg{position:absolute;inset:3%;width:94%;height:94%}
+/* On the piece, not the square: a raised square would cover other moving pieces. */
+.square .moving{z-index:1}
+.square span{position:absolute;font-size:calc(var(--size)/50);font-weight:600;line-height:1;color:var(--green)}
+.square.dark span{color:var(--cream)}
+.rank{left:5%;top:5%}.file{right:6%;bottom:5%}
+/* Arrows wait until the last piece has landed. */
+.arrows{position:absolute;inset:0;z-index:2;width:100%;height:100%;pointer-events:none;animation:appear .15s .3s backwards}
+@keyframes appear{from{opacity:0}}
+.arrows path,.arrows circle{stroke:var(--ink);stroke-width:.025;stroke-linejoin:round}
+.arrows text{font-size:.18px;font-weight:700;text-anchor:middle;fill:var(--ink)}
+.arrow1{fill:var(--best)}.arrow2{fill:var(--second)}.arrow3{fill:var(--third)}
+aside{width:380px;flex:none;height:calc(var(--size) + 2*var(--edge));display:flex;flex-direction:column}
+h1{font-size:28px;font-weight:600;line-height:1.2;padding:0 4px 12px}
+/* Always three rows high, so the conversation does not jump between turns. */
+#top{display:grid;grid-template-rows:repeat(3,46px);gap:6px;margin-bottom:14px}
+#top p{display:grid;grid-template-columns:auto 1fr auto;gap:12px;align-items:center;padding:0 16px 0 12px;background:var(--cream);border-radius:8px}
+#top p:first-child{background:var(--best)}
+#top p.wait{grid-row:1/-1;display:flex;justify-content:center;background:#d5ddd8}
+#top span{width:24px;height:24px;border:1.5px solid var(--ink);border-radius:50%;font-size:14px;font-weight:700;line-height:21px;text-align:center}
+#top p:nth-child(1) span{background:#fff}
+#top p:nth-child(2) span{background:var(--second)}
+#top p:nth-child(3) span{background:var(--third)}
+#top b{font-size:18px;font-weight:600}
+#top small{font-size:15px}
+#moves{list-style:none;padding:12px;border:2px solid var(--ink);border-radius:8px;background:#dde4df;flex:1;min-height:0;overflow-y:auto;scrollbar-width:none;display:flex;flex-direction:column;gap:8px}
+/* Push a short conversation down, next to the buttons. */
+#moves::before{content:"";margin-top:auto}
+li{flex:none;display:flex;align-items:center;gap:10px;max-width:86%;padding:8px 16px 8px 9px;align-self:flex-start;background:#fff;border-radius:16px 16px 16px 3px}
+li.mine{align-self:flex-end;background:#a9c7ae;border-radius:16px 16px 3px 16px}
+li.latest{box-shadow:0 0 0 2.5px var(--ink)}
+li div{min-width:0;overflow-wrap:anywhere}
+li.note{padding-left:16px}
+li.problem{background:#f9d9d0;color:var(--red)}
+/* The green tile keeps white pieces clear on a white bubble. */
+li svg{flex:none;width:40px;height:40px;padding:2px;border-radius:9px;background:#7ba086}
+li b{display:block;font-size:17px;font-weight:600;line-height:1.2}
+li b svg{width:24px;height:24px;margin:-4px 0 -3px 6px;padding:1px;border-radius:5px;vertical-align:-5px}
+li q{font-size:15px;color:#4b4a34}
+li.problem q{color:var(--red)}
+#message{padding:12px 4px 0}
+#message:empty{display:none}
+#message.error{color:var(--red)}
+.actions{flex:none;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:10px;padding-top:12px}
+button{height:50px;font:inherit;color:inherit;background:none;border:2px solid var(--ink);border-radius:8px;cursor:pointer}
+#undo,#black{background:var(--ink);color:#fff}
+#white{background:#fff}
+button:hover:enabled{box-shadow:0 0 0 2px var(--ink)}
+button:focus-visible{outline:3px solid #1a5fd0;outline-offset:3px}
+button:disabled{opacity:.4;cursor:default}
+@media (max-width:860px){
+  :root{--size:round(down,min(94vw - 24px,56vh),8px)}
+  body{flex-direction:column;justify-content:flex-start;gap:18px;padding:14px}
+  aside{width:min(100%,560px);height:auto}
+  #moves{max-height:40vh}
+}
+</style>
+</head>
+<body>
+<svg class="pieces" aria-hidden="true"><!-- pieces --></svg>
+<div id="board" role="img"></div>
+<aside>
+  <h1 id="turn"></h1>
+  <div id="top" aria-live="polite" hidden></div>
+  <ol id="moves" aria-live="polite"></ol>
+  <p id="message" role="status"></p>
+  <div class="actions" id="main"><button id="undo">Undo</button><button id="flip">Flip board</button><button id="new">New game</button></div>
+  <div class="actions" id="sides" hidden><button id="white">White</button><button id="black">Black</button><button id="cancel">Cancel</button></div>
+</aside>
+<script>
+const $ = id => document.getElementById(id);
+const capital = text => text[0].toUpperCase() + text.slice(1);
+let state = {empty: true}, drawn = "", top3 = [], retryAt = 0, turned = false, choosing = false, busy = false, message = "", offline = false;
+
+function element(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text) node.textContent = text;
+  return node;
+}
+
+// The user's own side is at the bottom, unless they turned the board.
+const blackAtBottom = () => (state.myColor === "black") !== turned;
+
+function drawBoard() {
+  const flipped = blackAtBottom(), last = state.moves?.at(-1), squares = [];
+  for (let i = 0; i < 64; i++) {
+    const row = Math.floor(i / 8), column = i % 8;
+    const file = "abcdefgh"[flipped ? 7 - column : column], rank = flipped ? row + 1 : 8 - row;
+    const name = file + rank, piece = state.pieces?.[name];
+    const square = element("div", "square" + ((row + column) % 2 ? " dark" : "")
+      + (last && (last.from === name || last.to === name) ? " last" : "") + (state.check === name ? " check" : ""));
+    square.dataset.name = name;
+    if (column === 0) square.append(element("span", "rank", String(rank)));
+    if (row === 7) square.append(element("span", "file", file));
+    if (piece) square.insertAdjacentHTML("beforeend", `<svg><use href="#${piece}"/></svg>`);
+    squares.push(square);
+  }
+  $("board").replaceChildren(...squares);
+  $("board").setAttribute("aria-label", "Chessboard. " + (last ? `Last move: ${last.text}.` : "") + (state.check ? " Check." : ""));
+  drawArrows();
+}
+
+/* Slide every piece from its old square. This compares two positions, so it also covers
+   castling, en passant, undo, and several moves that arrive together. */
+function slidePieces(before) {
+  const old = before.pieces ?? {}, now = state.pieces ?? {};
+  const left = Object.keys(old).filter(name => old[name] !== now[name]);
+  const arrived = Object.keys(now).filter(name => old[name] !== now[name]);
+  // More changes than this is a new game or a correction, not a few moves.
+  if (left.length + arrived.length > 16 || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const square = name => $("board").querySelector(`[data-name="${name}"]`);
+  const distance = (a, b) => Math.hypot(a.charCodeAt(0) - b.charCodeAt(0), a[1] - b[1]);
+  const forward = state.moves.length > before.moves.length, move = (forward ? state : before).moves.at(-1);
+  const slide = {duration: 320, easing: "cubic-bezier(.3,0,.2,1)"};
+  const start = (from, to) => {
+    left.splice(left.indexOf(from), 1);
+    const a = square(from).getBoundingClientRect(), b = square(to).getBoundingClientRect();
+    const piece = square(to).querySelector("svg");
+    piece.classList.add("moving");
+    piece.animate([{transform: `translate(${a.x - b.x}px,${a.y - b.y}px)`}, {transform: "none"}], slide)
+      .onfinish = () => piece.classList.remove("moving");
+  };
+  // The last move is known exactly. This also covers a pawn that becomes another piece.
+  const [from, to] = forward ? [move.from, move.to] : [move.to, move.from];
+  if (left.includes(from) && arrived.includes(to)) start(from, arrived.splice(arrived.indexOf(to), 1)[0]);
+  for (const name of arrived) {
+    const origin = left.filter(other => old[other] === now[name]).sort((a, b) => distance(a, name) - distance(b, name))[0];
+    if (origin) start(origin, name);
+    else square(name).querySelector("svg").animate([{opacity: 0}, {opacity: 1}], slide);
+  }
+  // Taken pieces stay visible until the other piece lands on them.
+  for (const name of forward ? left : []) {
+    square(name).insertAdjacentHTML("afterbegin", `<svg class="taken"><use href="#${old[name]}"/></svg>`);
+    const taken = square(name).querySelector(".taken");
+    taken.animate([{opacity: 1}, {opacity: 1, offset: .6}, {opacity: 0}], slide).onfinish = () => taken.remove();
+  }
+}
+
+/* Separate from drawBoard, so new arrows do not stop a sliding piece. */
+function drawArrows() {
+  $("board").querySelector(".arrows")?.remove();
+  if (!top3.length) return;
+  const center = ([file, rank]) => {
+    const x = file.charCodeAt(0) - 96.5, y = 8.5 - rank;
+    return blackAtBottom() ? [8 - x, 8 - y] : [x, y];
+  };
+  const arrows = top3.map((move, i) => {
+    const [x, y] = center(move.from), [toX, toY] = center(move.to), length = Math.hypot(toX - x, toY - y);
+    // Start beside the piece, and stop before a piece that would be taken, so both stay visible.
+    const start = .36, tip = length - (state.pieces[move.to] ? .26 : .04), neck = tip - .3, half = i ? .055 : .08, wing = i ? .17 : .21;
+    const angle = Math.atan2(toY - y, toX - x) * 180 / Math.PI;
+    return {length, svg: `<path class="arrow${i + 1}" transform="translate(${x} ${y}) rotate(${angle})" d="M${start}-${half}H${neck}V-${wing}L${tip} 0 ${neck} ${wing}V${half}H${start}Z"/>`};
+  });
+  // Short arrows go on top: a longer one in the same direction would hide them.
+  // If the lengths are equal, the best move goes on top.
+  arrows.reverse().sort((a, b) => b.length - a.length);
+  const used = {};
+  const tags = top3.map((move, i) => {
+    const [fromX, fromY] = center(move.from), [x, y] = center(move.to);
+    // Top right, or bottom left if the arrow comes in over the top right corner.
+    const side = fromX > x && fromY < y ? -1 : 1, corner = move.to + side;
+    const shift = .34 - .29 * (used[corner] ?? 0);
+    used[corner] = (used[corner] ?? 0) + 1;
+    return `<g class="arrow${i + 1}" transform="translate(${x + side * shift} ${y - side * .34})"><circle r=".13"/><text y=".062">${i + 1}</text></g>`;
+  });
+  $("board").insertAdjacentHTML("beforeend", `<svg class="arrows" viewBox="0 0 8 8" aria-hidden="true">${arrows.map(arrow => arrow.svg).join("")}${tags.join("")}</svg>`);
+}
+
+const pieceNames = {p: "pawn", n: "knight", b: "bishop", r: "rook", q: "queen", k: "king"};
+
+function bubble(className, title, heard, piece, taken) {
+  const item = element("li", className), text = element("div");
+  if (piece) item.insertAdjacentHTML("beforeend", `<svg aria-hidden="true"><use href="#${piece}"/></svg>`);
+  // The taken piece goes next to its square, before a promotion: "Pawn takes d8 [queen], becomes knight".
+  const [move, promotion] = taken ? title.split(",") : [title];
+  const heading = element("b", "", move);
+  if (taken) heading.insertAdjacentHTML("beforeend", `<svg role="img" aria-label="(${pieceNames[taken.toLowerCase()]})"><use href="#${taken}"/></svg>`);
+  if (promotion) heading.append("," + promotion);
+  text.append(heading);
+  if (heard) text.append(element("q", "", heard));
+  item.append(text);
+  return item;
+}
+
+function drawPanel() {
+  const moves = state.moves ?? [], opponent = state.myColor === "white" ? "Black" : "White";
+  $("turn").textContent = state.empty ? "No game yet" : state.result ?? (state.myTurn ? "Your turn" : `Waiting for ${opponent}`);
+  const bubbles = moves.map((move, i) =>
+    bubble((move.mine ? "mine" : "") + (i === moves.length - 1 ? " latest" : ""), capital(move.text), move.heard, move.piece, move.taken));
+  if (state.problem) bubbles.push(bubble("note problem", state.problem.reason, state.problem.heard));
+  if (state.empty) bubbles.push(bubble("note", "Choose your side below, or tell Claude."));
+  $("moves").replaceChildren(...bubbles);
+  showNewest();
+  drawControls();
+}
+
+function showNewest() {
+  $("moves").scrollTop = $("moves").scrollHeight;
+}
+
+function drawTop() {
+  $("top").hidden = state.empty || Boolean(state.result);
+  if (!top3.length) {
+    const text = !state.myTurn ? "Top 3 moves show on your turn" : message ? "No top 3 moves yet" : "Finding the top 3 moves...";
+    $("top").replaceChildren(element("p", "wait", text));
+  } else $("top").replaceChildren(...top3.map((move, i) => {
+    const line = element("p");
+    line.append(element("span", "", String(i + 1)), element("b", "", capital(move.text)), element("small", "", move.score));
+    return line;
+  }));
+}
+
+function drawControls() {
+  const choose = choosing || Boolean(state.empty);
+  $("main").hidden = choose;
+  $("sides").hidden = !choose;
+  $("cancel").hidden = Boolean(state.empty);
+  for (const id of ["new", "white", "black"]) $(id).disabled = busy || offline;
+  $("undo").disabled = busy || offline || !state.moves?.length;
+  $("message").className = message ? "error" : "";
+  $("message").textContent = offline ? "The board has stopped. Run: uv run chess-board" : message || (choose ? "Which side are you playing?" : "");
+}
+
+function show(next) {
+  const text = JSON.stringify(next);
+  if (text === drawn) return;
+  const before = state.moves?.length ?? 0;
+  // A rejected move changes the conversation but not the position, so the top moves stay.
+  const samePosition = JSON.stringify([next.moves, next.pieces, next.myColor]) === JSON.stringify([state.moves, state.pieces, state.myColor]);
+  const old = state, redraw = !samePosition || !drawn;
+  drawn = text;
+  if (next.myColor !== state.myColor) turned = false;
+  state = next;
+  if ((next.moves?.length ?? 0) !== before) message = "";
+  if (!samePosition) { top3 = []; retryAt = 0; }
+  if (redraw) drawBoard();
+  if (!samePosition && old.moves && next.moves && old.myColor === next.myColor && next.moves.length !== before) slidePieces(old);
+  drawTop();
+  drawPanel();
+}
+
+async function loadTop() {
+  if (busy || top3.length || !state.myTurn || state.result || Date.now() < retryAt) return;
+  // If Stockfish fails, wait before the next try.
+  retryAt = Date.now() + 5000;
+  const answer = await send("/top-moves");
+  if (answer) top3 = answer.top;
+  drawArrows();
+  drawTop();
+}
+
+async function send(path) {
+  busy = true; message = "";
+  drawControls();
+  try {
+    const response = await fetch(path, {method: "POST", body: JSON.stringify({count: state.moves?.length ?? 0})});
+    const data = await response.json();
+    if (!response.ok) message = data.error;
+    return response.ok ? data : null;
+  } catch {
+    offline = true;
+    return null;
+  } finally {
+    busy = false;
+    drawControls();
+  }
+}
+
+$("undo").onclick = async () => {
+  const next = await send("/undo");
+  if (next) show(next);
+};
+$("new").onclick = () => {
+  choosing = true;
+  drawControls();
+  $("cancel").focus();
+};
+$("cancel").onclick = () => {
+  choosing = false;
+  drawControls();
+  $("new").focus();
+};
+for (const color of ["white", "black"]) $(color).onclick = async () => {
+  const next = await send("/new-game/" + color);
+  if (!next) return;
+  choosing = turned = false;
+  drawn = ""; // Draw again, even if the new game equals the old one.
+  show(next);
+};
+$("flip").onclick = () => {
+  turned = !turned;
+  drawBoard();
+};
+
+async function follow() {
+  try {
+    // Skip while a button works, so an older state cannot replace its result.
+    if (!busy) {
+      const response = await fetch("/state"), data = await response.json();
+      if (!busy) {
+        offline = false;
+        if (response.ok) show(data); else message = data.error;
+        drawControls();
+        loadTop();
+      }
+    }
+  } catch {
+    offline = true;
+    drawControls();
+  }
+  setTimeout(follow, 300);
+}
+// The conversation gets smaller when a message appears below it.
+new ResizeObserver(showNewest).observe($("moves"));
+drawBoard();
+drawPanel();
+follow();
+</script>
+</body>
+</html>
